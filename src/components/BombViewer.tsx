@@ -4,7 +4,48 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import * as fabric from "fabric";
 import type { BeatPattern, BombLayer, CanvasSize } from "@/lib/types";
 import { CANVAS_SIZES } from "@/lib/types";
+import { parseGif } from "@/lib/gifParser";
 import BeatSequencer, { BeatSequencerHandle } from "@/components/BeatSequencer";
+
+// Build an animated Fabric image from a GIF Blob by cycling decoded frames
+// into a proxy canvas. Used by the viewer to bring saved GIF stickers back
+// to life (canvas.toJSON only stored the first-frame data URL; the original
+// bytes ride along as _gifOriginalSrc).
+async function buildAnimatedGifImage(blob: Blob): Promise<{
+  fabricImg: fabric.FabricImage; width: number; height: number; stop: () => void;
+} | null> {
+  try {
+    const ab = await blob.arrayBuffer();
+    const gif = parseGif(ab);
+    if (!gif.frames.length) return null;
+
+    const proxy = document.createElement("canvas");
+    proxy.width = gif.width;
+    proxy.height = gif.height;
+    const ctx = proxy.getContext("2d");
+    if (!ctx) return null;
+
+    ctx.putImageData(gif.frames[0].imageData, 0, 0);
+
+    let running = true;
+    let frame = 0;
+    const tick = () => {
+      if (!running) return;
+      frame = (frame + 1) % gif.frames.length;
+      ctx.putImageData(gif.frames[frame].imageData, 0, 0);
+      const delay = Math.max(gif.frames[frame].delay || 100, 16);
+      setTimeout(tick, delay);
+    };
+    setTimeout(tick, Math.max(gif.frames[0].delay || 100, 16));
+
+    const fabricImg = new fabric.FabricImage(proxy as unknown as HTMLImageElement);
+    fabricImg.set({ objectCaching: false, dirty: true });
+    return { fabricImg, width: gif.width, height: gif.height, stop: () => { running = false; } };
+  } catch (err) {
+    console.warn("[BombViewer] GIF decode failed:", err);
+    return null;
+  }
+}
 
 interface ContributorBeat {
   name: string;
@@ -144,6 +185,46 @@ export default function BombViewer({ canvasJson, layers, beatData, creatorName, 
           }
         }
       }
+
+      // Swap any GIF placeholder (saved as static first-frame image) for a
+      // real animated Fabric image driven by the original GIF bytes that the
+      // editor preserved in _gifOriginalSrc.
+      const gifSwaps: Promise<void>[] = [];
+      for (const obj of canvas.getObjects()) {
+        const o = obj as fabric.FabricImage & { _gifOriginalSrc?: string };
+        if (!o._gifOriginalSrc) continue;
+        gifSwaps.push((async () => {
+          try {
+            const resp = await fetch(o._gifOriginalSrc!);
+            const blob = await resp.blob();
+            const built = await buildAnimatedGifImage(blob);
+            if (!built) return;
+            // Preserve transform from the original (static) object so the GIF
+            // appears at the same place + size + rotation the creator set.
+            built.fabricImg.set({
+              left: obj.left,
+              top: obj.top,
+              scaleX: obj.scaleX,
+              scaleY: obj.scaleY,
+              angle: obj.angle,
+              flipX: obj.flipX,
+              flipY: obj.flipY,
+              originX: obj.originX,
+              originY: obj.originY,
+              opacity: obj.opacity,
+            });
+            (built.fabricImg as fabric.FabricImage & Record<string, unknown>)._isAnimatedSticker = true;
+            (built.fabricImg as fabric.FabricImage & Record<string, unknown>)._gifOriginalSrc = o._gifOriginalSrc;
+            // Insert at the same z-index by replacing in-place
+            const idx = canvas.getObjects().indexOf(obj);
+            canvas.remove(obj);
+            canvas.insertAt(idx, built.fabricImg);
+          } catch (err) {
+            console.warn("[BombViewer] GIF swap failed:", err);
+          }
+        })());
+      }
+      await Promise.all(gifSwaps);
 
       for (const obj of canvas.getObjects()) {
         if (objectHasAnimation(obj)) {

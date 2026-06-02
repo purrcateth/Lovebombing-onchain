@@ -41,6 +41,10 @@ const MAX_VIDEO_SIZE = 1024 * 1024 * 1024; // 1GB for videos
 // Custom property to mark locked background objects
 const LOCKED_KEY = "_isLockedBackground";
 const ANIMATED_KEY = "_isAnimatedSticker";
+// Extra properties we want canvas.toJSON() to include for each object.
+// _gifOriginalSrc preserves the raw GIF bytes so the viewer can re-decode them
+// and animate (canvas.toJSON otherwise drops it and saves only the first frame).
+const EXTRA_OBJECT_PROPS = ["_gifOriginalSrc", "_isAnimatedSticker"] as const;
 
 const isGifSource = (src?: string) => Boolean(src && /(^data:image\/gif|\.gif($|\?))/i.test(src));
 
@@ -743,7 +747,7 @@ export default function CanvasEditor({
       if (historyTimer) clearTimeout(historyTimer);
       historyTimer = setTimeout(() => {
         try {
-          const snap = JSON.stringify(canvas.toJSON());
+          const snap = JSON.stringify(canvas.toObject(EXTRA_OBJECT_PROPS as unknown as string[]));
           setHistory((prev) => {
             // Skip if identical to last snapshot
             if (prev.length > 0 && prev[prev.length - 1] === snap) return prev;
@@ -1007,6 +1011,9 @@ export default function CanvasEditor({
         const scaleY = targetSize / h;
         const s = Math.min(scaleX, scaleY);
         fabricImg.set({ scaleX: s, scaleY: s, left, top });
+        // Store the original GIF URL so the viewer can re-decode + animate.
+        // canvas.toJSON only serializes the first-frame data URL otherwise.
+        (fabricImg as fabric.FabricImage & Record<string, unknown>)._gifOriginalSrc = src;
         canvas.add(fabricImg);
         canvas.setActiveObject(fabricImg);
         canvas.renderAll();
@@ -1132,6 +1139,15 @@ export default function CanvasEditor({
       } else if (isGif) {
         // GIFs: use ImageDecoder API to manually decode each frame
         const { fabricImg, width: w, height: h } = await createGifFabricImage(file);
+        // Embed the raw GIF bytes as a data URL so the viewer can re-decode
+        // and animate it. Without this, canvas.toJSON only saves the first frame.
+        const gifDataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result as string);
+          reader.onerror = () => reject(new Error("FileReader failed"));
+          reader.readAsDataURL(file);
+        });
+        (fabricImg as fabric.FabricImage & Record<string, unknown>)._gifOriginalSrc = gifDataUrl;
         const canvasMax = Math.min(canvasWidth, canvasHeight) * 0.4;
         const s = Math.min(canvasMax / w, canvasMax / h, 1);
         fabricImg.set({
@@ -1342,14 +1358,14 @@ export default function CanvasEditor({
       let canvasJson;
 
       if (isCollaborative) {
-        const fullJson = canvas.toJSON() as { objects: object[]; version: string };
+        const fullJson = canvas.toObject(EXTRA_OBJECT_PROPS as unknown as string[]) as { objects: object[]; version: string };
         const userObjectsJson = {
           ...fullJson,
           objects: fullJson.objects.slice(lockedCountRef.current),
         };
         canvasJson = userObjectsJson;
       } else {
-        canvasJson = canvas.toJSON();
+        canvasJson = canvas.toObject(EXTRA_OBJECT_PROPS as unknown as string[]);
       }
 
       const thumbnailDataUrl = canvas.toDataURL({
