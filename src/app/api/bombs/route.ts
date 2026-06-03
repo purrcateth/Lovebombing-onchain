@@ -6,7 +6,7 @@ import { v4 as uuidv4 } from "uuid";
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { creator_name } = body;
+    const { creator_name, creator_wallet } = body;
 
     if (!creator_name || typeof creator_name !== "string") {
       return NextResponse.json(
@@ -18,14 +18,19 @@ export async function POST(request: Request) {
     const id = uuidv4();
     const now = new Date().toISOString();
 
-    const { error } = await supabase.from("bombs").insert({
+    const insertData: Record<string, unknown> = {
       id,
       creator_name: creator_name.trim().slice(0, 30),
       canvas_json: {},
       thumbnail_url: null,
       created_at: now,
       updated_at: now,
-    });
+    };
+    if (creator_wallet && typeof creator_wallet === "string") {
+      insertData.creator_wallet = creator_wallet;
+    }
+
+    const { error } = await supabase.from("bombs").insert(insertData);
 
     if (error) {
       console.error("Supabase insert error:", error);

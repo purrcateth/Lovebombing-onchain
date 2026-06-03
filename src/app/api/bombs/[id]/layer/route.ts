@@ -11,7 +11,7 @@ export async function POST(request: Request, context: RouteContext) {
   try {
     const { id: bomb_id } = await context.params;
     const body = await request.json();
-    const { contributor_name, canvas_json, beat_data } = body;
+    const { contributor_name, canvas_json, beat_data, contributor_wallet } = body;
 
     if (!contributor_name) {
       return NextResponse.json(
@@ -61,6 +61,9 @@ export async function POST(request: Request, context: RouteContext) {
     };
     if (beat_data) {
       insertData.beat_data = beat_data;
+    }
+    if (contributor_wallet && typeof contributor_wallet === "string") {
+      insertData.contributor_wallet = contributor_wallet;
     }
 
     const { error } = await supabase.from("bomb_layers").insert(insertData);

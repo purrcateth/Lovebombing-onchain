@@ -2,11 +2,14 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { WalletButton } from "@/components/WalletButton";
+import { useWallet } from "@/context/WalletContext";
 
 export default function CreatePage() {
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(false);
   const router = useRouter();
+  const { address } = useWallet();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -17,7 +20,10 @@ export default function CreatePage() {
       const res = await fetch("/api/bombs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ creator_name: name.trim() }),
+        body: JSON.stringify({
+          creator_name: name.trim(),
+          ...(address ? { creator_wallet: address } : {}),
+        }),
       });
       const data = await res.json();
       router.push(`/create/${data.id}`);
@@ -38,6 +44,11 @@ export default function CreatePage() {
         padding: "20px",
       }}
     >
+      {/* Wallet button — top right */}
+      <div style={{ position: "fixed", top: 12, right: 12, zIndex: 100 }}>
+        <WalletButton />
+      </div>
+
       {/* Mac Window */}
       <div
         style={{

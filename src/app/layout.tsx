@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { Providers } from "./providers";
 
 export const metadata: Metadata = {
   title: "Lovebombing - Send Digital Love Notes",
@@ -52,7 +53,9 @@ export default function RootLayout({
            Other page backgrounds load lazily when navigated to. */}
         <link rel="preload" href="/backgrounds/welcomepage.png" as="image" fetchPriority="high" />
       </head>
-      <body>{children}</body>
+      <body>
+        <Providers>{children}</Providers>
+      </body>
     </html>
   );
 }

@@ -3,6 +3,8 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import BombViewer from "@/components/BombViewer";
+import { WalletButton } from "@/components/WalletButton";
+import { TipButton } from "@/components/TipButton";
 import type { BeatPattern, BombLayer, CanvasSize } from "@/lib/types";
 
 const TOTAL_HEARTS = 10;
@@ -55,6 +57,7 @@ function HeartProgressBar() {
 interface BombPageClientProps {
   bomb: {
     creator_name: string;
+    creator_wallet?: string | null;
     canvas_json: object;
     beat_data?: BeatPattern | null;
     canvas_size?: CanvasSize | null;
@@ -187,6 +190,11 @@ export default function BombPageClient({ bomb, id }: BombPageClientProps) {
         animation: "pageFadeIn 0.8s ease-out 0.1s both",
       }}
     >
+      {/* Wallet button — top right */}
+      <div style={{ position: "fixed", top: 12, right: 12, zIndex: 100 }}>
+        <WalletButton />
+      </div>
+
       {/* Mac Finder Window */}
       <div
         style={{
@@ -305,6 +313,10 @@ export default function BombPageClient({ bomb, id }: BombPageClientProps) {
             <Link href={`/bomb/${id}/add`} className="aqua-cta">
               Add Your Lovebombs
             </Link>
+            <TipButton
+              creatorWallet={bomb.creator_wallet}
+              creatorName={bomb.creator_name}
+            />
             <Link href="/" className="aqua-cta">
               Create Your Own
             </Link>

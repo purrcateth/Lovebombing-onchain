@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import CanvasEditor from "@/components/CanvasEditor";
 import CanvasSizeDialog from "@/components/CanvasSizeDialog";
+import { useWallet } from "@/context/WalletContext";
 import type { CanvasSize } from "@/lib/types";
 
 const TOTAL_HEARTS = 10;
@@ -56,6 +57,7 @@ function HeartProgressBar() {
 export default function CanvasPage() {
   const params = useParams();
   const id = params.id as string;
+  const { address } = useWallet();
   const [creatorName, setCreatorName] = useState<string | null>(null);
   const [dataReady, setDataReady] = useState(false);
   const [showCanvas, setShowCanvas] = useState(false);
@@ -208,6 +210,7 @@ export default function CanvasPage() {
       <CanvasEditor
         bombId={id}
         creatorName={creatorName || "Anonymous"}
+        walletAddress={address}
         canvasSize={chosenSize}
       />
     </div>

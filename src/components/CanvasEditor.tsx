@@ -20,6 +20,7 @@ interface ContributorBeatInfo {
 interface CanvasEditorProps {
   bombId: string;
   creatorName: string;
+  walletAddress?: string | null;
   initialCanvasJson?: object | null;
   isCollaborative?: boolean;
   backgroundCanvasJson?: object | null;
@@ -529,6 +530,7 @@ const styles = {
 export default function CanvasEditor({
   bombId,
   creatorName,
+  walletAddress,
   initialCanvasJson,
   isCollaborative = false,
   backgroundCanvasJson,
@@ -1386,6 +1388,7 @@ export default function CanvasEditor({
             canvas_json: canvasJson,
             beat_data: userBeatData,
             canvas_size: activeCanvasSize,
+            ...(walletAddress ? { contributor_wallet: walletAddress } : {}),
           }
         : {
             canvas_json: canvasJson,
@@ -1416,6 +1419,29 @@ export default function CanvasEditor({
           }
         } catch { /* fall through to generic error */ }
         throw new Error("Save failed");
+      }
+
+      // Register on-chain if wallet is connected (non-blocking — don't fail the save)
+      if (walletAddress && typeof window !== "undefined") {
+        (async () => {
+          try {
+            const { hashCanvas, buildRegisterBombTx, buildAddLayerTx, submitTransaction: submitStellarTx } =
+              await import("@/lib/stellarContract");
+            const hash = await hashCanvas(canvasJson as object);
+            const xdr = isCollaborative
+              ? await buildAddLayerTx(walletAddress, bombId, hash)
+              : await buildRegisterBombTx(walletAddress, bombId, hash);
+            // Sign via wallet context (available through closure)
+            const { signTransaction } = await import("@stellar/freighter-api");
+            const { signedTxXdr } = await signTransaction(xdr, {
+              networkPassphrase: (await import("@/lib/stellar")).stellarConfig.networkPassphrase,
+            });
+            await submitStellarTx(signedTxXdr);
+            console.log("[Stellar] Bomb registered on-chain");
+          } catch (err) {
+            console.warn("[Stellar] On-chain registration skipped:", err);
+          }
+        })();
       }
 
       // STOP the recorder to flush ALL accumulated chunks into one final blob.

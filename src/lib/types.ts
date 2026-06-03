@@ -39,6 +39,7 @@ export const CANVAS_SIZES: Record<CanvasSize, CanvasSizeSpec> = {
 export interface Bomb {
   id: string;
   creator_name: string;
+  creator_wallet?: string | null;
   canvas_json: object;
   canvas_size?: CanvasSize | null;
   thumbnail_url: string | null;
@@ -50,9 +51,37 @@ export interface BombLayer {
   id: string;
   bomb_id: string;
   contributor_name: string;
+  contributor_wallet?: string | null;
   canvas_json: object;
   beat_data?: BeatPattern | null;
   created_at: string;
+}
+
+// ─── The Folded Letter (on-chain exquisite corpse) ───────────────────
+// Kept as plain string-literal unions here (no import from fold.ts) so this
+// module stays free of the Stellar SDK and safe to import in server routes.
+export type FoldPanelRole = "head" | "torso" | "legs";
+export type FoldPanelStatus = "empty" | "sealed" | "revealed";
+
+export interface FoldRow {
+  bomb_id: string;
+  panel_count: number;
+  reveal_at: number; // unix seconds; 0 = unfold once sealed shut
+  created_at: string;
+}
+
+export interface FoldPanelRow {
+  id: string;
+  bomb_id: string;
+  idx: number;
+  role: FoldPanelRole;
+  status: FoldPanelStatus;
+  contributor_name?: string | null;
+  contributor_wallet?: string | null;
+  seam_data_url?: string | null;
+  revealed_image_url?: string | null;
+  committed_at?: string | null;
+  revealed_at?: string | null;
 }
 
 export interface BeatPattern {

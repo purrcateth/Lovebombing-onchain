@@ -2,12 +2,15 @@
 
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
+import { WalletButton } from "@/components/WalletButton";
+import { useWallet } from "@/context/WalletContext";
 
 export default function Home() {
   const [name, setName] = useState("");
   const [loading, setLoading] = useState(false);
   const [mounted, setMounted] = useState(false);
   const router = useRouter();
+  const { address } = useWallet();
 
   // Trigger fade-in on mount (works with both refresh and client navigation)
   useEffect(() => {
@@ -23,7 +26,10 @@ export default function Home() {
       const res = await fetch("/api/bombs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ creator_name: name.trim() }),
+        body: JSON.stringify({
+          creator_name: name.trim(),
+          ...(address ? { creator_wallet: address } : {}),
+        }),
       });
       const data = await res.json();
       router.push(`/create/${data.id}`);
@@ -46,6 +52,20 @@ export default function Home() {
         transition: "opacity 0.7s ease-out",
       }}
     >
+      {/* Wallet button — top right */}
+      <div
+        style={{
+          position: "fixed",
+          top: 12,
+          right: 12,
+          zIndex: 100,
+          opacity: mounted ? 1 : 0,
+          transition: "opacity 0.5s ease-out 0.8s",
+        }}
+      >
+        <WalletButton />
+      </div>
+
       {/* Pink window */}
       <div
         style={{

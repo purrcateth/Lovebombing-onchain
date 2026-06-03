@@ -5,6 +5,8 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import CanvasEditor from "@/components/CanvasEditor";
 import CanvasSizeDialog from "@/components/CanvasSizeDialog";
+import { WalletButton } from "@/components/WalletButton";
+import { useWallet } from "@/context/WalletContext";
 import type { BeatPattern, CanvasSize } from "@/lib/types";
 
 const TOTAL_HEARTS = 10;
@@ -49,6 +51,7 @@ function HeartProgressBar() {
 export default function AddToBombPage() {
   const params = useParams();
   const id = params.id as string;
+  const { address } = useWallet();
 
   const [name, setName] = useState("");
   const [nameSubmitted, setNameSubmitted] = useState(false);
@@ -243,6 +246,11 @@ export default function AddToBombPage() {
           transition: "opacity 0.5s ease-out",
         }}
       >
+        {/* Wallet button — top right */}
+        <div style={{ position: "fixed", top: 12, right: 12, zIndex: 100 }}>
+          <WalletButton />
+        </div>
+
         <div
           style={{
             width: "100%",
@@ -446,6 +454,7 @@ export default function AddToBombPage() {
     <CanvasEditor
       bombId={id}
       creatorName={name.trim()}
+      walletAddress={address}
       isCollaborative
       backgroundCanvasJson={bomb?.canvas_json || null}
       backgroundLayers={bomb?.layers?.map((l) => l.canvas_json) || []}
