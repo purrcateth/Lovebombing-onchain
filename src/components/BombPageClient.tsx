@@ -313,6 +313,9 @@ export default function BombPageClient({ bomb, id }: BombPageClientProps) {
             <Link href={`/bomb/${id}/add`} className="aqua-cta">
               Add Your Lovebombs
             </Link>
+            <Link href={`/fold/${id}`} className="aqua-cta">
+              Fold a Letter
+            </Link>
             <TipButton
               creatorWallet={bomb.creator_wallet}
               creatorName={bomb.creator_name}

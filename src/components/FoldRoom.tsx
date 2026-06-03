@@ -115,6 +115,27 @@ export default function FoldRoom({ bombId }: { bombId: string }) {
     setError(null);
     setBusy(true);
     try {
+      // 0) Pre-flight — validate BEFORE asking the wallet to sign anything.
+      // start_fold is irreversible on-chain, so a bad bomb id (or an already
+      // folded one) must fail here, not after a wasted transaction.
+      const bombRes = await fetch(`/api/bombs/${bombId}`);
+      if (bombRes.status === 404) {
+        setError(
+          "No lovebomb matches this link yet — create the bomb first, then open its fold."
+        );
+        return;
+      }
+      if (!bombRes.ok) {
+        setError("Couldn’t verify the lovebomb just now. Try again in a moment.");
+        return;
+      }
+      const existing = await fetch(`/api/folds/${bombId}`);
+      if (existing.ok) {
+        // Already folded — don't spend a second on-chain start, just load it.
+        await loadFold();
+        return;
+      }
+
       const revealAt = revealDate
         ? Math.floor(new Date(revealDate).getTime() / 1000)
         : 0;
@@ -208,6 +229,22 @@ export default function FoldRoom({ bombId }: { bombId: string }) {
 
       {error && <div style={errorBox}>{error}</div>}
 
+      {/* Wallet funded check — covers starting, sealing, and revealing. */}
+      {connected && funded === false && (
+        <div style={fundBanner}>
+          <span>
+            {isTestnet
+              ? "Your wallet isn’t funded on testnet yet — fund it before signing on-chain."
+              : "Your wallet isn’t funded on-chain yet — add XLM before signing."}
+          </span>
+          {isTestnet && (
+            <button style={primaryBtn} disabled={funding} onClick={fundAccount}>
+              {funding ? "Funding…" : "Fund my testnet wallet"}
+            </button>
+          )}
+        </div>
+      )}
+
       {/* No fold yet → the creator opens one */}
       {!fold && (
         <div style={card}>
@@ -238,31 +275,18 @@ export default function FoldRoom({ bombId }: { bombId: string }) {
           </label>
           {!connected ? (
             <p style={muted}>Connect your wallet above to begin.</p>
-          ) : funded === false ? (
-            <div style={fundBox}>
-              <p style={muted}>
-                {isTestnet
-                  ? "This wallet isn’t funded on testnet yet — it needs a little XLM before it can sign on-chain."
-                  : "This wallet isn’t funded on-chain yet — it needs XLM before it can sign."}
-              </p>
-              {isTestnet ? (
-                <button style={primaryBtn} disabled={funding} onClick={fundAccount}>
-                  {funding ? "Funding…" : "Fund my testnet wallet"}
-                </button>
-              ) : (
-                <p style={muted}>Send some XLM to this wallet, then try again.</p>
-              )}
-            </div>
           ) : (
             <button
               style={primaryBtn}
-              disabled={busy || funded === null}
+              disabled={busy || funded !== true}
               onClick={startFold}
             >
               {busy
                 ? "Folding…"
                 : funded === null
                 ? "Checking wallet…"
+                : funded === false
+                ? "Fund your wallet first"
                 : "Start the fold"}
             </button>
           )}
@@ -362,7 +386,19 @@ const card: React.CSSProperties = {
 };
 const lede: React.CSSProperties = { fontSize: "15px", lineHeight: 1.5, margin: 0 };
 const muted: React.CSSProperties = { fontSize: "14px", fontStyle: "italic", opacity: 0.7 };
-const fundBox: React.CSSProperties = { display: "flex", flexDirection: "column", gap: "10px" };
+const fundBanner: React.CSSProperties = {
+  maxWidth: "440px",
+  margin: "0 auto 14px",
+  padding: "10px 12px",
+  background: "#FFF6D8",
+  border: "1px solid #9B7A2D",
+  color: "#5A4410",
+  fontSize: "14px",
+  display: "flex",
+  flexDirection: "column",
+  gap: "10px",
+  alignItems: "flex-start",
+};
 const field: React.CSSProperties = { display: "flex", flexDirection: "column", gap: "5px" };
 const fieldLabel: React.CSSProperties = { fontFamily: FONT_TITLE, fontSize: "14px" };
 const input: React.CSSProperties = {
