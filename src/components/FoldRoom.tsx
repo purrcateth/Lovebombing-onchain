@@ -13,7 +13,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useWallet } from "@/context/WalletContext";
-import { stellarConfig } from "@/lib/stellar";
+import {
+  stellarConfig,
+  isTestnet,
+  accountExists,
+  fundTestnetAccount,
+  isAccountNotFound,
+} from "@/lib/stellar";
 import { buildStartFoldTx, submitTransaction } from "@/lib/stellarContract";
 import FoldedLetter, { type FoldPanelState } from "@/components/FoldedLetter";
 import PanelCanvas, { type PanelCanvasHandle } from "@/components/PanelCanvas";
@@ -34,6 +40,10 @@ export default function FoldRoom({ bombId }: { bombId: string }) {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Wallet funding: null = unknown/checking, true/false = known on-chain state.
+  const [funded, setFunded] = useState<boolean | null>(null);
+  const [funding, setFunding] = useState(false);
 
   // Start-fold form state
   const [panelCount, setPanelCount] = useState(3);
@@ -66,6 +76,37 @@ export default function FoldRoom({ bombId }: { bombId: string }) {
     loadFold();
   }, [loadFold]);
 
+  // Check whether the connected wallet is actually funded on-chain. A wallet
+  // can be "connected" yet have no account until it holds the base reserve.
+  useEffect(() => {
+    let cancelled = false;
+    if (!address) {
+      setFunded(null);
+      return;
+    }
+    setFunded(null);
+    accountExists(address).then((exists) => {
+      if (!cancelled) setFunded(exists);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [address]);
+
+  const fundAccount = useCallback(async () => {
+    if (!address) return;
+    setError(null);
+    setFunding(true);
+    try {
+      await fundTestnetAccount(address);
+      setFunded(await accountExists(address));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not fund the wallet.");
+    } finally {
+      setFunding(false);
+    }
+  }, [address]);
+
   async function startFold() {
     if (!address) {
       setError("Connect your wallet to start the fold.");
@@ -93,11 +134,19 @@ export default function FoldRoom({ bombId }: { bombId: string }) {
 
       await loadFold();
     } catch (e) {
-      setError(
-        e instanceof Error
-          ? `Could not start the fold: ${e.message}`
-          : "Could not start the fold."
-      );
+      const msg = e instanceof Error ? e.message : "";
+      if (isAccountNotFound(msg)) {
+        // The wallet isn't funded on-chain yet — surface the fund flow instead
+        // of a cryptic "Account not found".
+        setFunded(false);
+        setError(
+          isTestnet
+            ? "Your wallet isn’t funded on testnet yet. Fund it below, then start the fold."
+            : "Your wallet isn’t funded on-chain yet. Fund it with XLM, then start the fold."
+        );
+      } else {
+        setError(msg ? `Could not start the fold: ${msg}` : "Could not start the fold.");
+      }
     } finally {
       setBusy(false);
     }
@@ -189,9 +238,32 @@ export default function FoldRoom({ bombId }: { bombId: string }) {
           </label>
           {!connected ? (
             <p style={muted}>Connect your wallet above to begin.</p>
+          ) : funded === false ? (
+            <div style={fundBox}>
+              <p style={muted}>
+                {isTestnet
+                  ? "This wallet isn’t funded on testnet yet — it needs a little XLM before it can sign on-chain."
+                  : "This wallet isn’t funded on-chain yet — it needs XLM before it can sign."}
+              </p>
+              {isTestnet ? (
+                <button style={primaryBtn} disabled={funding} onClick={fundAccount}>
+                  {funding ? "Funding…" : "Fund my testnet wallet"}
+                </button>
+              ) : (
+                <p style={muted}>Send some XLM to this wallet, then try again.</p>
+              )}
+            </div>
           ) : (
-            <button style={primaryBtn} disabled={busy} onClick={startFold}>
-              {busy ? "Folding…" : "Start the fold"}
+            <button
+              style={primaryBtn}
+              disabled={busy || funded === null}
+              onClick={startFold}
+            >
+              {busy
+                ? "Folding…"
+                : funded === null
+                ? "Checking wallet…"
+                : "Start the fold"}
             </button>
           )}
         </div>
@@ -290,6 +362,7 @@ const card: React.CSSProperties = {
 };
 const lede: React.CSSProperties = { fontSize: "15px", lineHeight: 1.5, margin: 0 };
 const muted: React.CSSProperties = { fontSize: "14px", fontStyle: "italic", opacity: 0.7 };
+const fundBox: React.CSSProperties = { display: "flex", flexDirection: "column", gap: "10px" };
 const field: React.CSSProperties = { display: "flex", flexDirection: "column", gap: "5px" };
 const fieldLabel: React.CSSProperties = { fontFamily: FONT_TITLE, fontSize: "14px" };
 const input: React.CSSProperties = {
