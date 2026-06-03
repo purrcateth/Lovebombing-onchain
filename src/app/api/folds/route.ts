@@ -50,7 +50,15 @@ export async function POST(request: Request) {
         );
       }
       console.error("Supabase fold insert error:", foldErr);
-      return NextResponse.json({ error: "Failed to start fold" }, { status: 500 });
+      return NextResponse.json(
+        {
+          error: "Failed to start fold",
+          details: foldErr.message,
+          code: foldErr.code,
+          hint: foldErr.hint,
+        },
+        { status: 500 }
+      );
     }
 
     const panels = Array.from({ length: panelCount }, (_, i) => ({
@@ -62,7 +70,15 @@ export async function POST(request: Request) {
     const { error: panelErr } = await supabase.from("fold_panels").insert(panels);
     if (panelErr) {
       console.error("Supabase fold_panels insert error:", panelErr);
-      return NextResponse.json({ error: "Failed to create panels" }, { status: 500 });
+      return NextResponse.json(
+        {
+          error: "Failed to create panels",
+          details: panelErr.message,
+          code: panelErr.code,
+          hint: panelErr.hint,
+        },
+        { status: 500 }
+      );
     }
 
     return NextResponse.json({ bomb_id, panel_count: panelCount, reveal_at: revealAt });
